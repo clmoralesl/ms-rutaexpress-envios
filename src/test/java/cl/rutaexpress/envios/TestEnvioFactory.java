@@ -121,8 +121,12 @@ public final class TestEnvioFactory {
 
     /** Persiste un envio CREADO pre-registrado (sucursal 1, peso 3.00, precio estimado) y devuelve su id. */
     public static Long persistirPreregistrado(EnvioRepository envioRepository, ComunaRepository comunaRepository, Long servicioId) {
+        return persistirPreregistrado(envioRepository, comunaRepository, servicioId, 13101);
+    }
+
+    public static Long persistirPreregistrado(EnvioRepository envioRepository, ComunaRepository comunaRepository, Long servicioId, Integer idComunaDestino) {
         Comuna origen = comunaRepository.findById(13123).orElseThrow();
-        Comuna destino = comunaRepository.findById(13101).orElseThrow();
+        Comuna destino = comunaRepository.findById(idComunaDestino).orElseThrow();
         Envio envio = new Envio(
                 "RTX-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(),
                 "11111111-1",
