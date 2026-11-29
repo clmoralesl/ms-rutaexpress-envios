@@ -115,21 +115,21 @@ public class CatalogoClient {
         log.info("Capacidad descontada exitosamente en catálogo para servicio ID {}", servicioId);
     }
 
-    public void restablecerCapacidad(Long servicioId) {
-        log.info("Invocando ms-rutaexpress-catalogo para restablecer capacidad del servicio ID {}", servicioId);
+    public void devolverCapacidad(Long servicioId) {
+        log.info("Invocando ms-rutaexpress-catalogo para devolver capacidad del servicio ID {}", servicioId);
 
         try {
             restClient.patch()
-                    .uri("/api/catalogo/servicios/{id}/restablecer-capacidad", servicioId)
+                    .uri("/api/catalogo/servicios/{id}/devolver-capacidad", servicioId)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, (request, response) -> {
-                        String mensajeError = "Error al restablecer capacidad en ms-rutaexpress-catalogo: HTTP " + response.getStatusCode();
+                        String mensajeError = "Error al devolver capacidad en ms-rutaexpress-catalogo: HTTP " + response.getStatusCode();
                         log.error(mensajeError);
                         throw new CatalogoNoDisponibleException(mensajeError);
                     })
                     .toBodilessEntity();
         } catch (ResourceAccessException e) {
-            log.error("Catalogo inaccesible al restablecer capacidad del servicio {}: {}", servicioId, e.getMessage());
+            log.error("Catalogo inaccesible al devolver capacidad del servicio {}: {}", servicioId, e.getMessage());
             throw new CatalogoNoDisponibleException("Catalogo inaccesible o con tiempo de espera agotado", e);
         }
     }

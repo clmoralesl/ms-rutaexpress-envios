@@ -92,6 +92,17 @@ public class EnvioController {
         );
     }
 
+    @PostMapping("/{id}/cancelacion")
+    public ResponseEntity<EnvioResponse> cancelar(
+            @PathVariable Long id,
+            @Valid @RequestBody CancelarEnvioRequest request,
+            UsuarioActual usuario) {
+
+        return ResponseEntity.ok(
+                envioService.cancelar(id, request, usuario)
+        );
+    }
+
     @PostMapping("/{id}/etiqueta")
     public ResponseEntity<Void> solicitarEtiqueta(
             @PathVariable Long id,
