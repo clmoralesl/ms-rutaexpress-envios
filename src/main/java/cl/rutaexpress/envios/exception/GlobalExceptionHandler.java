@@ -116,6 +116,34 @@ public class GlobalExceptionHandler {
                 .body(Map.of("mensaje", ex.getMessage(), "codigo", "ENVIO_BLOQUEADO"));
     }
 
+    @ExceptionHandler(CancelacionRequiereEndpointException.class)
+    public ResponseEntity<Map<String, String>> manejarCancelacionRequiereEndpoint(
+            CancelacionRequiereEndpointException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("mensaje", ex.getMessage()));
+    }
+
+    @ExceptionHandler(EnvioNoCancelableException.class)
+    public ResponseEntity<Map<String, String>> manejarEnvioNoCancelable(
+            EnvioNoCancelableException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of("mensaje", ex.getMessage(), "codigo", EnvioNoCancelableException.CODIGO));
+    }
+
+    @ExceptionHandler(TicketPickingEnvioCanceladoException.class)
+    public ResponseEntity<Map<String, String>> manejarTicketPickingEnvioCancelado(
+            TicketPickingEnvioCanceladoException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of("mensaje", ex.getMessage(), "codigo", TicketPickingEnvioCanceladoException.CODIGO));
+    }
+
+
     @ExceptionHandler(AceptacionRequiereEndpointException.class)
     public ResponseEntity<Map<String, String>> manejarAceptacionRequiereEndpoint(
             AceptacionRequiereEndpointException ex) {

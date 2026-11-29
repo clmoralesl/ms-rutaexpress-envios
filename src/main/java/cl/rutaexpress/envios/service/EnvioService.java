@@ -14,6 +14,12 @@ import cl.rutaexpress.envios.entity.InstantaneaPrecio;
 import cl.rutaexpress.envios.entity.Medidas;
 import cl.rutaexpress.envios.entity.Region;
 import cl.rutaexpress.envios.exception.AceptacionRequiereEndpointException;
+import cl.rutaexpress.envios.entity.MotivoCancelacion;
+import cl.rutaexpress.envios.exception.CancelacionRequiereEndpointException;
+import cl.rutaexpress.envios.exception.EnvioNoCancelableException;
+import cl.rutaexpress.envios.exception.ParametroInvalidoException;
+import java.util.EnumSet;
+import java.util.Set;
 import cl.rutaexpress.envios.exception.AccesoDenegadoException;
 import cl.rutaexpress.envios.exception.CatalogoNoDisponibleException;
 import cl.rutaexpress.envios.exception.ComunaNoEncontradaException;
@@ -437,6 +443,9 @@ public class EnvioService {
         if (nuevoEstado == EstadoEnvio.ACEPTADO) {
             throw new AceptacionRequiereEndpointException();
         }
+        if (nuevoEstado == EstadoEnvio.CANCELADO) {
+            throw new CancelacionRequiereEndpointException();
+        }
 
         String usuarioEmail = usuario.email();
         String usuarioRol = (usuario.roles() != null && !usuario.roles().isEmpty())
@@ -585,10 +594,10 @@ public class EnvioService {
                     return;
                 }
                 try {
-                    catalogoClient.restablecerCapacidad(servicioId);
-                    log.warn("Cupo del servicio {} restablecido tras revertir la aceptacion del envio {}", servicioId, envioId);
+                    catalogoClient.devolverCapacidad(servicioId);
+                    log.warn("Cupo devuelto al servicio {} tras revertir la aceptacion del envio {}", servicioId, envioId);
                 } catch (RuntimeException e) {
-                    log.error("Compensacion fallida: no se restablecio el cupo del servicio {} del envio {}", servicioId, envioId, e);
+                    log.error("Compensacion fallida: no se devolvio el cupo del servicio {} del envio {}", servicioId, envioId, e);
                 }
             }
         });
@@ -913,4 +922,69 @@ public class EnvioService {
                     return ZonaPicking.ZONA_GENERAL;
                 });
     }
+
+    private static final Set<EstadoEnvio> ESTADOS_CANCELABLES =
+            EnumSet.of(EstadoEnvio.CREADO, EstadoEnvio.ACEPTADO, EstadoEnvio.EN_BODEGA);
+    private static final Set<EstadoEnvio> ESTADOS_CON_CUPO =
+            EnumSet.of(EstadoEnvio.ACEPTADO, EstadoEnvio.EN_BODEGA);
+
+    @Transactional
+    public EnvioResponse cancelar(Long id, CancelarEnvioRequest solicitud, UsuarioActual usuario) {
+        if (usuario == null) {
+            throw new AccesoDenegadoException("Identidad de usuario requerida");
+        }
+        politicaAcceso.validarPuedeGestionar(usuario);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("La cancelacion requiere una transaccion activa");
+        }
+
+        Envio envio = bloquearParaActualizar(id);
+        EstadoEnvio estadoAnterior = envio.getEstado();
+        if (!ESTADOS_CANCELABLES.contains(estadoAnterior)) {
+            throw new EnvioNoCancelableException(id, estadoAnterior);
+        }
+
+        MotivoCancelacion motivo = MotivoCancelacion.desde(solicitud.motivo())
+                .orElseThrow(() -> new ParametroInvalidoException("El motivo de cancelacion no es valido"));
+        String detalle = solicitud.detalleNormalizado();
+        envio.registrarCancelacion(motivo, detalle,
+                NormalizadorCorreo.normalizarOpcional(usuario.email()), LocalDateTime.now());
+        Envio guardado = envioRepository.saveAndFlush(envio);
+
+        Long servicioId = guardado.getServicioId();
+        boolean requiereDevolucion = ESTADOS_CON_CUPO.contains(estadoAnterior) && servicioId != null;
+        String dirOrigen = obtenerDireccionOrigenCompuesta(guardado);
+        String dirDestino = obtenerDireccionDestinoCompuesta(guardado);
+        String usuarioEmail = usuario.email();
+        String usuarioRol = (usuario.roles() != null && !usuario.roles().isEmpty())
+                ? String.join(",", usuario.roles()) : null;
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                Boolean cupoDevuelto = requiereDevolucion ? devolverCupo(servicioId, id) : null;
+                Map<String, Object> detalles = new LinkedHashMap<>();
+                detalles.put("motivo", motivo.name());
+                detalles.put("detalle", detalle);
+                detalles.put("servicioId", servicioId);
+                detalles.put("cupoDevuelto", cupoDevuelto);
+                publicarEventoKafka(guardado, estadoAnterior, EstadoEnvio.CANCELADO,
+                        usuarioEmail, usuarioRol, dirOrigen, dirDestino, detalles);
+            }
+        });
+
+        return EnvioResponse.fromEntity(guardado, dirOrigen, dirDestino);
+    }
+
+    private boolean devolverCupo(Long servicioId, Long envioId) {
+        try {
+            catalogoClient.devolverCapacidad(servicioId);
+            return true;
+        } catch (RuntimeException e) {
+            log.error("No se devolvio el cupo del servicio {} al cancelar el envio {}: requiere conciliacion manual",
+                    servicioId, envioId, e);
+            return false;
+        }
+    }
+
 }

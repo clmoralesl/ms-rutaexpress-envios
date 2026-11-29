@@ -25,9 +25,11 @@ public interface TicketPickingRepository extends JpaRepository<TicketPicking, Lo
     Optional<TicketPicking> findByIdParaActualizar(@Param("id") Long id);
 
     @Query(value = "select t from TicketPicking t join fetch t.envio e join fetch e.comunaDestino "
-            + "where (:estado is null or t.estado = :estado) and (:zona is null or t.zonaPicking = :zona)",
-           countQuery = "select count(t) from TicketPicking t "
-            + "where (:estado is null or t.estado = :estado) and (:zona is null or t.zonaPicking = :zona)")
+            + "where e.estado <> cl.rutaexpress.envios.entity.EstadoEnvio.CANCELADO "
+            + "and (:estado is null or t.estado = :estado) and (:zona is null or t.zonaPicking = :zona)",
+           countQuery = "select count(t) from TicketPicking t join t.envio e "
+            + "where e.estado <> cl.rutaexpress.envios.entity.EstadoEnvio.CANCELADO "
+            + "and (:estado is null or t.estado = :estado) and (:zona is null or t.zonaPicking = :zona)")
     Page<TicketPicking> buscar(@Param("estado") EstadoTicketPicking estado, @Param("zona") ZonaPicking zona, Pageable pageable);
 
     long countByEnvioId(Long envioId);

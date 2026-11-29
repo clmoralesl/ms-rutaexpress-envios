@@ -1,5 +1,7 @@
 package cl.rutaexpress.envios.service;
 
+import cl.rutaexpress.envios.exception.CancelacionRequiereEndpointException;
+
 import cl.rutaexpress.envios.TestEnvioFactory;
 import cl.rutaexpress.envios.client.CatalogoClient;
 import cl.rutaexpress.envios.config.RabbitMQConfig;
@@ -221,7 +223,7 @@ class EnvioServiceTest {
         assertEquals(EstadoEnvio.ACEPTADO, response.estado());
 
         verify(catalogoClient, times(1)).descontarCapacidad(2L);
-        verify(catalogoClient, never()).restablecerCapacidad(any());
+        verify(catalogoClient, never()).devolverCapacidad(any());
 
         verify(publicadorRabbitMQ, times(2)).publicar(any(), any(), mensajeCaptor.capture());
         var mensajes = mensajeCaptor.getAllValues();
@@ -258,7 +260,7 @@ class EnvioServiceTest {
                 .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
 
         verify(envioRepository, never()).saveAndFlush(any());
-        verify(catalogoClient, never()).restablecerCapacidad(any());
+        verify(catalogoClient, never()).devolverCapacidad(any());
         verify(publicadorRabbitMQ, never()).publicar(any(), any(), any());
         verify(publicadorKafkaEnvios, never()).publicarEvento(any());
     }
@@ -323,24 +325,11 @@ class EnvioServiceTest {
     }
 
     @Test
-    @DisplayName("Transicion a CANCELADO: no descuenta catalogo, no publica en RabbitMQ, si publica en Kafka")
-    void testTransicionCanceladoExito() {
-        Envio envio = crearEnvioMock(50L, "RE-TEST-006", EstadoEnvio.CREADO);
-        when(envioRepository.findByIdParaActualizar(50L)).thenReturn(Optional.of(envio));
-        when(envioRepository.save(any(Envio.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        EnvioResponse response = envioService.actualizarEstado(50L, EstadoEnvio.CANCELADO, UsuariosPrueba.admin());
-
-        assertEquals(EstadoEnvio.CANCELADO, response.estado());
-
-        verify(catalogoClient, never()).descontarCapacidad(any());
-        verify(publicadorRabbitMQ, never()).publicar(any(), any(), any());
-
-        verify(publicadorKafkaEnvios, times(1)).publicarEvento(eventoKafkaCaptor.capture());
-        EventoEnvioKafka evento = eventoKafkaCaptor.getValue();
-        assertEquals(50L, evento.envioId());
-        assertEquals(EstadoEnvio.CREADO, evento.estadoAnterior());
-        assertEquals(EstadoEnvio.CANCELADO, evento.estadoNuevo());
+    @DisplayName("Transicion a CANCELADO por PUT: lanza CancelacionRequiereEndpointException y no publica en brokers")
+    void putConCanceladoLanzaCancelacionRequiereEndpoint() {
+        assertThrows(CancelacionRequiereEndpointException.class,
+                () -> envioService.actualizarEstado(50L, EstadoEnvio.CANCELADO, UsuariosPrueba.admin()));
+        verifyNoInteractions(publicadorKafkaEnvios);
     }
 
     @Test

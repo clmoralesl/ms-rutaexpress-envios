@@ -170,14 +170,27 @@ class CatalogoClientTest {
     }
 
     @Test
-    @DisplayName("Restablecer capacidad: usa PATCH /servicios/{id}/restablecer-capacidad con cabecera interna")
-    void testRestablecerCapacidad() {
-        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/servicios/5/restablecer-capacidad"))
+    @DisplayName("Devolver capacidad: usa PATCH /servicios/{id}/devolver-capacidad con cabecera interna")
+    void testDevolverCapacidad() {
+        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/servicios/5/devolver-capacidad"))
                 .andExpect(method(HttpMethod.PATCH))
                 .andExpect(header("X-Servicio-Interno", SECRETO_TEST))
                 .andRespond(withSuccess("{\"id\":5}", MediaType.APPLICATION_JSON));
 
-        assertDoesNotThrow(() -> catalogoClient.restablecerCapacidad(5L));
+        assertDoesNotThrow(() -> catalogoClient.devolverCapacidad(5L));
+
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("Devolver capacidad: 409 lanza CatalogoNoDisponibleException")
+    void testDevolverCapacidadConflictoLanzaExcepcion() {
+        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/servicios/5/devolver-capacidad"))
+                .andExpect(method(HttpMethod.PATCH))
+                .andExpect(header("X-Servicio-Interno", SECRETO_TEST))
+                .andRespond(withStatus(HttpStatus.CONFLICT));
+
+        assertThrows(CatalogoNoDisponibleException.class, () -> catalogoClient.devolverCapacidad(5L));
 
         mockServer.verify();
     }

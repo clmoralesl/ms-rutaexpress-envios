@@ -123,6 +123,19 @@ public class Envio {
     @Column(name = "fecha_aceptacion")
     private LocalDateTime fechaAceptacion;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "motivo_cancelacion", length = 40)
+    private MotivoCancelacion motivoCancelacion;
+
+    @Column(name = "detalle_cancelacion", length = 300)
+    private String detalleCancelacion;
+
+    @Column(name = "cancelado_por_email", length = 254)
+    private String canceladoPorEmail;
+
+    @Column(name = "fecha_cancelacion")
+    private LocalDateTime fechaCancelacion;
+
     @Column(name = "fecha_creacion", nullable = false)
     private LocalDateTime fechaCreacion;
 
@@ -377,4 +390,28 @@ public class Envio {
         this.fechaAceptacion = fechaAceptacion;
         this.estado = EstadoEnvio.ACEPTADO;
     }
-}
+
+    public MotivoCancelacion getMotivoCancelacion() {
+        return motivoCancelacion;
+    }
+
+    public String getDetalleCancelacion() {
+        return detalleCancelacion;
+    }
+
+    public String getCanceladoPorEmail() {
+        return canceladoPorEmail;
+    }
+
+    public LocalDateTime getFechaCancelacion() {
+        return fechaCancelacion;
+    }
+
+    public void registrarCancelacion(MotivoCancelacion motivo, String detalle, String email, LocalDateTime fecha) {
+        this.motivoCancelacion = motivo;
+        this.detalleCancelacion = detalle;
+        this.canceladoPorEmail = email;
+        this.fechaCancelacion = fecha;
+        this.estado = EstadoEnvio.CANCELADO;
+    }
+    }

@@ -79,7 +79,7 @@ class AceptacionCompensacionTest {
 
         InOrder orden = inOrder(catalogoClient);
         orden.verify(catalogoClient).descontarCapacidad(5L);
-        orden.verify(catalogoClient).restablecerCapacidad(5L);
+        orden.verify(catalogoClient).devolverCapacidad(5L);
         assertEquals(EstadoEnvio.CREADO, envioRepository.findById(id).orElseThrow().getEstado());
         verifyNoInteractions(publicadorKafkaEnvios);
     }
@@ -90,12 +90,12 @@ class AceptacionCompensacionTest {
         Long id = TestEnvioFactory.persistirPreregistrado(envioRepository, comunaRepository, 5L);
         when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(5L, 1L, 6000L));
         doThrow(new DataIntegrityViolationException("fallo simulado")).when(envioRepository).saveAndFlush(any(Envio.class));
-        doThrow(new CatalogoNoDisponibleException("caido")).when(catalogoClient).restablecerCapacidad(5L);
+        doThrow(new CatalogoNoDisponibleException("caido")).when(catalogoClient).devolverCapacidad(5L);
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> envioService.aceptar(id, TestEnvioFactory.aceptacionValida(), UsuariosPrueba.despachador()));
 
-        verify(catalogoClient).restablecerCapacidad(5L);
+        verify(catalogoClient).devolverCapacidad(5L);
     }
 
     @Test
@@ -108,7 +108,7 @@ class AceptacionCompensacionTest {
         assertThrows(CapacidadFlotaAgotadaException.class,
                 () -> envioService.aceptar(id, TestEnvioFactory.aceptacionValida(), UsuariosPrueba.despachador()));
 
-        verify(catalogoClient, never()).restablecerCapacidad(any());
+        verify(catalogoClient, never()).devolverCapacidad(any());
         assertEquals(EstadoEnvio.CREADO, envioRepository.findById(id).orElseThrow().getEstado());
     }
 
@@ -122,7 +122,7 @@ class AceptacionCompensacionTest {
         assertThrows(CatalogoNoDisponibleException.class,
                 () -> envioService.aceptar(id, TestEnvioFactory.aceptacionValida(), UsuariosPrueba.despachador()));
 
-        verify(catalogoClient, never()).restablecerCapacidad(any());
+        verify(catalogoClient, never()).devolverCapacidad(any());
         assertEquals(EstadoEnvio.CREADO, envioRepository.findById(id).orElseThrow().getEstado());
     }
 
@@ -135,7 +135,7 @@ class AceptacionCompensacionTest {
         envioService.aceptar(id, TestEnvioFactory.aceptacionValida(), UsuariosPrueba.despachador());
 
         verify(catalogoClient).descontarCapacidad(5L);
-        verify(catalogoClient, never()).restablecerCapacidad(any());
+        verify(catalogoClient, never()).devolverCapacidad(any());
         assertEquals(EstadoEnvio.ACEPTADO, envioRepository.findById(id).orElseThrow().getEstado());
     }
 

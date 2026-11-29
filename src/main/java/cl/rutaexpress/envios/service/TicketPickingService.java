@@ -3,9 +3,11 @@ package cl.rutaexpress.envios.service;
 import cl.rutaexpress.envios.dto.EventoEnvioKafka;
 import cl.rutaexpress.envios.dto.PaginaTicketsPickingResponse;
 import cl.rutaexpress.envios.dto.TicketPickingGeneradoPayload;
+import cl.rutaexpress.envios.entity.EstadoEnvio;
 import cl.rutaexpress.envios.entity.EstadoTicketPicking;
 import cl.rutaexpress.envios.entity.TicketPicking;
 import cl.rutaexpress.envios.entity.ZonaPicking;
+import cl.rutaexpress.envios.exception.TicketPickingEnvioCanceladoException;
 import cl.rutaexpress.envios.exception.TicketPickingNoEncontradoException;
 import cl.rutaexpress.envios.publisher.PublicadorKafkaEnvios;
 import cl.rutaexpress.envios.repository.TicketPickingRepository;
@@ -76,6 +78,9 @@ public class TicketPickingService {
         politicaAcceso.validarPuedeGestionar(usuario);
         TicketPicking ticket = ticketPickingRepository.findByIdParaActualizar(id)
                 .orElseThrow(() -> new TicketPickingNoEncontradoException(id));
+        if (ticket.getEnvio().getEstado() == EstadoEnvio.CANCELADO) {
+            throw new TicketPickingEnvioCanceladoException(id);
+        }
 
         ticket.marcarPreparado(
                 usuario.oid(),
@@ -120,6 +125,9 @@ public class TicketPickingService {
         politicaAcceso.validarPuedeConsultarBodega(usuario);
         TicketPicking ticket = ticketPickingRepository.findById(id)
                 .orElseThrow(() -> new TicketPickingNoEncontradoException(id));
+        if (ticket.getEnvio().getEstado() == EstadoEnvio.CANCELADO) {
+            throw new TicketPickingEnvioCanceladoException(id);
+        }
 
         envioService.publicarTicketBodega(ticket.getEnvio(), ticket);
         return ticket;
