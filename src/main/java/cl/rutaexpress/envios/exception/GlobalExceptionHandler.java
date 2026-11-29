@@ -134,6 +134,33 @@ public class GlobalExceptionHandler {
                 .body(Map.of("mensaje", ex.getMessage()));
     }
 
+    @ExceptionHandler(TicketPickingNoEncontradoException.class)
+    public ResponseEntity<Map<String, String>> manejarTicketPickingNoEncontrado(
+            TicketPickingNoEncontradoException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(Map.of("mensaje", ex.getMessage()));
+    }
+
+    @ExceptionHandler(TicketPickingEstadoInvalidoException.class)
+    public ResponseEntity<Map<String, String>> manejarTicketPickingEstadoInvalido(
+            TicketPickingEstadoInvalidoException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of("mensaje", ex.getMessage()));
+    }
+
+    @ExceptionHandler({ParametroInvalidoException.class, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, String>> manejarParametroInvalido(
+            Exception ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("mensaje", ex.getMessage() != null ? ex.getMessage() : "Parametro invalido"));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> manejarValidaciones(
             MethodArgumentNotValidException ex) {

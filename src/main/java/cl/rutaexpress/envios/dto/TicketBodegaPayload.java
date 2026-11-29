@@ -22,7 +22,9 @@ public record TicketBodegaPayload(
         String numeroDestino,
         String complementoDestino,
         String comunaDestino,
-        String regionDestino
+        String regionDestino,
+        Long ticketId,
+        String zonaPicking
 ) {
     public TicketBodegaPayload(
             Long envioId,
@@ -46,7 +48,8 @@ public record TicketBodegaPayload(
                 fechaEmision,
                 instrucciones,
                 null, null, null, null, null,
-                null, null, null, null, null
+                null, null, null, null, null,
+                null, null
         );
     }
 }

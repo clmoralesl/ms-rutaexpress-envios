@@ -9,6 +9,7 @@ import cl.rutaexpress.envios.publisher.PublicadorKafkaEnvios;
 import cl.rutaexpress.envios.publisher.PublicadorRabbitMQ;
 import cl.rutaexpress.envios.repository.ComunaRepository;
 import cl.rutaexpress.envios.repository.EnvioRepository;
+import cl.rutaexpress.envios.repository.TicketPickingRepository;
 import cl.rutaexpress.envios.service.EnvioService;
 import cl.rutaexpress.envios.testutil.UsuariosPrueba;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +48,9 @@ class AceptacionCompensacionTest {
 
     @Autowired
     private ComunaRepository comunaRepository;
+
+    @Autowired
+    private TicketPickingRepository ticketPickingRepository;
 
     @MockBean
     private CatalogoClient catalogoClient;
@@ -133,5 +137,19 @@ class AceptacionCompensacionTest {
         verify(catalogoClient).descontarCapacidad(5L);
         verify(catalogoClient, never()).restablecerCapacidad(any());
         assertEquals(EstadoEnvio.ACEPTADO, envioRepository.findById(id).orElseThrow().getEstado());
+    }
+
+    @Test
+    @DisplayName("B1: si la aceptacion falla despues del insert del ticket, no queda ticket")
+    void falloDespuesDelInsertNoDejaTicket() {
+        Long id = TestEnvioFactory.persistirPreregistrado(envioRepository, comunaRepository, 5L);
+        when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(5L, 1L, 6000L));
+        doThrow(new DataIntegrityViolationException("fallo simulado")).when(envioRepository).saveAndFlush(any(Envio.class));
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> envioService.aceptar(id, TestEnvioFactory.aceptacionValida(), UsuariosPrueba.despachador()));
+
+        assertEquals(0, ticketPickingRepository.countByEnvioId(id));
+        assertEquals(EstadoEnvio.CREADO, envioRepository.findById(id).orElseThrow().getEstado());
     }
 }

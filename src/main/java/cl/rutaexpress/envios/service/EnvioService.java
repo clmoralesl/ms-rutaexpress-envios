@@ -26,7 +26,12 @@ import cl.rutaexpress.envios.publisher.PublicadorKafkaEnvios;
 import cl.rutaexpress.envios.publisher.PublicadorRabbitMQ;
 import cl.rutaexpress.envios.repository.ComunaRepository;
 import cl.rutaexpress.envios.repository.EnvioRepository;
+import cl.rutaexpress.envios.entity.TicketPicking;
+import cl.rutaexpress.envios.entity.ZonaPicking;
+import cl.rutaexpress.envios.entity.ZonaPickingRegion;
 import cl.rutaexpress.envios.repository.RegionRepository;
+import cl.rutaexpress.envios.repository.TicketPickingRepository;
+import cl.rutaexpress.envios.repository.ZonaPickingRegionRepository;
 import cl.rutaexpress.envios.security.PoliticaAcceso;
 import cl.rutaexpress.envios.security.UsuarioActual;
 import org.slf4j.Logger;
@@ -65,6 +70,8 @@ public class EnvioService {
     private final PublicadorKafkaEnvios publicadorKafkaEnvios;
     private final PoliticaAcceso politicaAcceso;
     private final ConsultaCatalogoPublico consultaCatalogoPublico;
+    private final TicketPickingRepository ticketPickingRepository;
+    private final ZonaPickingRegionRepository zonaPickingRegionRepository;
 
     @Autowired
     public EnvioService(
@@ -77,7 +84,9 @@ public class EnvioService {
             PublicadorRabbitMQ publicadorRabbitMQ,
             PublicadorKafkaEnvios publicadorKafkaEnvios,
             PoliticaAcceso politicaAcceso,
-            ConsultaCatalogoPublico consultaCatalogoPublico) {
+            ConsultaCatalogoPublico consultaCatalogoPublico,
+            TicketPickingRepository ticketPickingRepository,
+            ZonaPickingRegionRepository zonaPickingRegionRepository) {
         this.envioRepository = envioRepository;
         this.comunaRepository = comunaRepository;
         this.regionRepository = regionRepository;
@@ -88,6 +97,36 @@ public class EnvioService {
         this.publicadorKafkaEnvios = publicadorKafkaEnvios;
         this.politicaAcceso = politicaAcceso;
         this.consultaCatalogoPublico = consultaCatalogoPublico;
+        this.ticketPickingRepository = ticketPickingRepository;
+        this.zonaPickingRegionRepository = zonaPickingRegionRepository;
+    }
+
+    public EnvioService(
+            EnvioRepository envioRepository,
+            ComunaRepository comunaRepository,
+            RegionRepository regionRepository,
+            GeneradorCodigoSeguimiento generadorCodigoSeguimiento,
+            NormalizadorDireccion normalizadorDireccion,
+            CatalogoClient catalogoClient,
+            PublicadorRabbitMQ publicadorRabbitMQ,
+            PublicadorKafkaEnvios publicadorKafkaEnvios,
+            ConsultaCatalogoPublico consultaCatalogoPublico,
+            TicketPickingRepository ticketPickingRepository,
+            ZonaPickingRegionRepository zonaPickingRegionRepository) {
+        this(
+                envioRepository,
+                comunaRepository,
+                regionRepository,
+                generadorCodigoSeguimiento,
+                normalizadorDireccion,
+                catalogoClient,
+                publicadorRabbitMQ,
+                publicadorKafkaEnvios,
+                new PoliticaAcceso(),
+                consultaCatalogoPublico,
+                ticketPickingRepository,
+                zonaPickingRegionRepository
+        );
     }
 
     public EnvioService(
@@ -110,7 +149,9 @@ public class EnvioService {
                 publicadorRabbitMQ,
                 publicadorKafkaEnvios,
                 new PoliticaAcceso(),
-                consultaCatalogoPublico
+                consultaCatalogoPublico,
+                null,
+                null
         );
     }
 
@@ -435,12 +476,12 @@ public class EnvioService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    publicarEventosRabbitMQ(envioGuardado, nuevoEstado, dirOrigen, dirDestino);
+                    publicarEventosRabbitMQ(envioGuardado, nuevoEstado, dirOrigen, dirDestino, null);
                     publicarEventoKafka(envioGuardado, estadoAnterior, nuevoEstado, usuarioEmail, usuarioRol, dirOrigen, dirDestino, null);
                 }
             });
         } else {
-            publicarEventosRabbitMQ(envioGuardado, nuevoEstado, dirOrigen, dirDestino);
+            publicarEventosRabbitMQ(envioGuardado, nuevoEstado, dirOrigen, dirDestino, null);
             publicarEventoKafka(envioGuardado, estadoAnterior, nuevoEstado, usuarioEmail, usuarioRol, dirOrigen, dirDestino, null);
         }
 
@@ -503,6 +544,10 @@ public class EnvioService {
                 NormalizadorCorreo.normalizarOpcional(usuario.email()),
                 LocalDateTime.now());
 
+        TicketPicking ticket = (ticketPickingRepository != null)
+                ? ticketPickingRepository.save(TicketPicking.pendiente(envio, resolverZona(envio), LocalDateTime.now()))
+                : null;
+
         Envio guardado = envioRepository.saveAndFlush(envio);
 
         String dirOrigen = obtenerDireccionOrigenCompuesta(guardado);
@@ -515,7 +560,7 @@ public class EnvioService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                publicarEventosRabbitMQ(guardado, EstadoEnvio.ACEPTADO, dirOrigen, dirDestino);
+                publicarEventosRabbitMQ(guardado, EstadoEnvio.ACEPTADO, dirOrigen, dirDestino, ticket);
                 publicarEventoKafka(guardado, estadoAnterior, EstadoEnvio.ACEPTADO, usuarioEmail, usuarioRol, dirOrigen, dirDestino, detalles);
             }
         });
@@ -703,7 +748,7 @@ public class EnvioService {
         publicadorKafkaEnvios.publicarEvento(evento);
     }
 
-    private void publicarEventosRabbitMQ(Envio envio, EstadoEnvio nuevoEstado, String dirOrigen, String dirDestino) {
+    private void publicarEventosRabbitMQ(Envio envio, EstadoEnvio nuevoEstado, String dirOrigen, String dirDestino, TicketPicking ticket) {
         String correlationId = envio.getCodigoSeguimiento();
 
         String comDestino = (envio.getComunaDestino() != null) ? envio.getComunaDestino().getNombre() : null;
@@ -718,37 +763,7 @@ public class EnvioService {
                     "Su envio ha sido aceptado y se encuentra en preparacion.", correlationId);
 
             // 2. Mensaje para ticket de picking en bodega con datos estructurados
-            TicketBodegaPayload payloadBodega = new TicketBodegaPayload(
-                    envio.getId(),
-                    envio.getCodigoSeguimiento(),
-                    envio.getRutRemitente(),
-                    envio.getRutDestinatario(),
-                    dirOrigen,
-                    dirDestino,
-                    envio.getPesoKg(),
-                    LocalDateTime.now(),
-                    "Generar ticket de picking y rotulado para recepcion en bodega",
-                    envio.getCalleOrigen(),
-                    envio.getNumeroOrigen(),
-                    envio.getComplementoOrigen(),
-                    comOrigen,
-                    regOrigen,
-                    envio.getCalleDestino(),
-                    envio.getNumeroDestino(),
-                    envio.getComplementoDestino(),
-                    comDestino,
-                    regDestino
-            );
-            MensajeEnvelope<TicketBodegaPayload> mensajeBodega = MensajeEnvelope.de(
-                    "TICKET_BODEGA_GENERAR",
-                    correlationId,
-                    payloadBodega
-            );
-            publicadorRabbitMQ.publicar(
-                    RabbitMQConfig.EXCHANGE_DIRECT,
-                    RabbitMQConfig.ROUTING_KEY_WAREHOUSE,
-                    mensajeBodega
-            );
+            publicarTicketBodega(envio, ticket);
         } else if (nuevoEstado == EstadoEnvio.EN_BODEGA) {
             EtiquetaPayload payloadEtiqueta = new EtiquetaPayload(
                     envio.getId(),
@@ -838,5 +853,64 @@ public class EnvioService {
         }
     }
 
+    public void publicarTicketBodega(Envio envio, TicketPicking ticket) {
+        String dirOrigen = obtenerDireccionOrigenCompuesta(envio);
+        String dirDestino = obtenerDireccionDestinoCompuesta(envio);
+        String comDestino = (envio.getComunaDestino() != null) ? envio.getComunaDestino().getNombre() : null;
+        String regDestino = (envio.getComunaDestino() != null && envio.getComunaDestino().getRegion() != null) ? envio.getComunaDestino().getRegion().getNombre() : null;
+        String comOrigen = (envio.getComunaOrigen() != null) ? envio.getComunaOrigen().getNombre() : null;
+        String regOrigen = (envio.getComunaOrigen() != null && envio.getComunaOrigen().getRegion() != null) ? envio.getComunaOrigen().getRegion().getNombre() : null;
+        String correlationId = envio.getCodigoSeguimiento();
 
+        Long ticketId = (ticket != null) ? ticket.getId() : null;
+        String zonaPicking = (ticket != null && ticket.getZonaPicking() != null) ? ticket.getZonaPicking().codigo() : null;
+
+        TicketBodegaPayload payloadBodega = new TicketBodegaPayload(
+                envio.getId(),
+                envio.getCodigoSeguimiento(),
+                envio.getRutRemitente(),
+                envio.getRutDestinatario(),
+                dirOrigen,
+                dirDestino,
+                envio.getPesoKg(),
+                LocalDateTime.now(),
+                "Generar ticket de picking y rotulado para recepcion en bodega",
+                envio.getCalleOrigen(),
+                envio.getNumeroOrigen(),
+                envio.getComplementoOrigen(),
+                comOrigen,
+                regOrigen,
+                envio.getCalleDestino(),
+                envio.getNumeroDestino(),
+                envio.getComplementoDestino(),
+                comDestino,
+                regDestino,
+                ticketId,
+                zonaPicking
+        );
+        MensajeEnvelope<TicketBodegaPayload> mensajeBodega = MensajeEnvelope.de(
+                "TICKET_BODEGA_GENERAR",
+                correlationId,
+                payloadBodega
+        );
+        publicadorRabbitMQ.publicar(
+                RabbitMQConfig.EXCHANGE_DIRECT,
+                RabbitMQConfig.ROUTING_KEY_WAREHOUSE,
+                mensajeBodega
+        );
+    }
+
+    public ZonaPicking resolverZona(Envio envio) {
+        if (envio.getComunaDestino() == null || envio.getComunaDestino().getRegion() == null || zonaPickingRegionRepository == null) {
+            log.warn("Envio {} sin comuna o region de destino, usando ZONA_GENERAL", envio.getId());
+            return ZonaPicking.ZONA_GENERAL;
+        }
+        Integer idRegion = envio.getComunaDestino().getRegion().getIdRegion();
+        return zonaPickingRegionRepository.findById(idRegion)
+                .map(ZonaPickingRegion::getZonaPicking)
+                .orElseGet(() -> {
+                    log.warn("Region {} sin zona de picking asignada, usando ZONA_GENERAL", idRegion);
+                    return ZonaPicking.ZONA_GENERAL;
+                });
+    }
 }

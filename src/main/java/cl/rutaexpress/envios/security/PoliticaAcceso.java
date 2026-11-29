@@ -101,4 +101,20 @@ public class PoliticaAcceso {
             throw new AccesoDenegadoException("No tiene permisos para solicitar la etiqueta del envío");
         }
     }
+
+    public boolean puedeConsultarBodega(UsuarioActual usuario) {
+        if (usuario == null || usuario.roles() == null) {
+            return false;
+        }
+        return tieneRol(usuario.roles(), "ADMIN", "DESPACHADOR", "OPERADOR");
+    }
+
+    public void validarPuedeConsultarBodega(UsuarioActual usuario) {
+        if (usuario == null) {
+            throw new AccesoDenegadoException("Identidad de usuario requerida");
+        }
+        if (!puedeConsultarBodega(usuario)) {
+            throw new AccesoDenegadoException("No tiene permisos para consultar los tickets de bodega");
+        }
+    }
 }

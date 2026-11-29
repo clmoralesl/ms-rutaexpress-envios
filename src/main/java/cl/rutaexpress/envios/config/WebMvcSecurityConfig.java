@@ -32,4 +32,9 @@ public class WebMvcSecurityConfig implements WebMvcConfigurer {
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
         resolvers.add(new UsuarioActualArgumentResolver());
     }
+
+    @Override
+    public void addFormatters(org.springframework.format.FormatterRegistry registry) {
+        registry.addConverter(String.class, cl.rutaexpress.envios.entity.ZonaPicking.class, cl.rutaexpress.envios.entity.ZonaPicking::desdeCodigo);
+    }
 }
