@@ -111,7 +111,7 @@ class EnvioEndpointKafkaIntegrationTest {
 
         // 1. Crear envio via REST API con codigo unico
         String codigo = "RE-KAFKA-" + UUID.randomUUID().toString().substring(0, 8);
-        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("11223344-5", "99887766-4", new BigDecimal("7.80"));
+        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("11223344-K", "99887766-0", new BigDecimal("7.80"));
 
         ResponseEntity<EnvioResponse> crearRes = restTemplate.postForEntity(
                 "/api/envios",

@@ -1,5 +1,6 @@
 package cl.rutaexpress.envios.dto;
 
+import cl.rutaexpress.envios.validation.RutChileno;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -19,9 +20,11 @@ public record CrearEnvioRequest(
         String codigoSeguimiento,
 
         @NotBlank(message = "El RUT del remitente es obligatorio")
+        @RutChileno(message = "El RUT del remitente no es válido")
         String rutRemitente,
 
         @NotBlank(message = "El RUT del destinatario es obligatorio")
+        @RutChileno(message = "El RUT del destinatario no es válido")
         String rutDestinatario,
 
         @NotNull(message = "La sucursal de origen es obligatoria")

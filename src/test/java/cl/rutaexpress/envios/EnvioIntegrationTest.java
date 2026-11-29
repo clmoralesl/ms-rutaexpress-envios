@@ -64,7 +64,7 @@ class EnvioIntegrationTest {
         when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(1L, 1L, 6000L));
 
         // 1. Crear envio
-        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("15555666-7", "18888999-0", new BigDecimal("4.20"));
+        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("15555666-8", "18888999-9", new BigDecimal("4.20"));
         EnvioResponse creado = envioService.crear(crearReq, UsuariosPrueba.admin());
         assertNotNull(creado.id());
         assertEquals(EstadoEnvio.CREADO, creado.estado());

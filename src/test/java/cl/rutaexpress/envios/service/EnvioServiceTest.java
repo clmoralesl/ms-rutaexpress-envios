@@ -556,4 +556,21 @@ class EnvioServiceTest {
         assertNull(p.emailRemitente());
         assertEquals("ana@correo.cl", p.emailDestinatario());
     }
+    @Test
+    void testCrearNormalizaRutAntesDePersistir() {
+        when(envioRepository.save(envioCaptor.capture())).thenAnswer(inv -> {
+            Envio e = inv.getArgument(0);
+            try {
+                var f = Envio.class.getDeclaredField("id");
+                f.setAccessible(true);
+                f.set(e, 99L);
+            } catch (Exception ex) {}
+            return e;
+        });
+        envioService.crear(
+                TestEnvioFactory.crearRequestValido(" 01.234.567-4 ", "11223344-k", new BigDecimal("2.00")),
+                UsuariosPrueba.admin());
+        assertEquals("1234567-4", envioCaptor.getValue().getRutRemitente());
+        assertEquals("11223344-K", envioCaptor.getValue().getRutDestinatario());
+    }
 }
