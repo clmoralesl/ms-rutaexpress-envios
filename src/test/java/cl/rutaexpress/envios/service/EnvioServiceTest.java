@@ -25,6 +25,10 @@ import cl.rutaexpress.envios.repository.ComunaRepository;
 import cl.rutaexpress.envios.repository.EnvioRepository;
 import cl.rutaexpress.envios.repository.RegionRepository;
 import cl.rutaexpress.envios.testutil.UsuariosPrueba;
+import cl.rutaexpress.envios.dto.catalogo.ServicioCatalogoResumen;
+import cl.rutaexpress.envios.dto.catalogo.SucursalCatalogoResumen;
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +44,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -76,6 +81,9 @@ class EnvioServiceTest {
     @Mock
     private PublicadorKafkaEnvios publicadorKafkaEnvios;
 
+    @Mock
+    private ConsultaCatalogoPublico consultaCatalogoPublico;
+
     @Captor
     private ArgumentCaptor<MensajeEnvelope<?>> mensajeCaptor;
 
@@ -107,7 +115,8 @@ class EnvioServiceTest {
                 normalizadorDireccion,
                 catalogoClient,
                 publicadorRabbitMQ,
-                publicadorKafkaEnvios
+                publicadorKafkaEnvios,
+                consultaCatalogoPublico
         );
     }
 
@@ -370,6 +379,10 @@ class EnvioServiceTest {
         assertFalse(json.contains("Av. Apoquindo"), "No debe contener la calle de destino");
         assertFalse(json.contains("11111111-1"), "No debe contener RUT del remitente");
         assertFalse(json.contains("22222222-2"), "No debe contener RUT del destinatario");
+        assertFalse(json.contains("remitenteEmail"), "No debe contener remitenteEmail");
+        assertFalse(json.contains("verificadoPor"), "No debe contener verificadoPor");
+        assertFalse(json.contains("precio"), "No debe contener precio");
+        assertFalse(json.contains("creadoPor"), "No debe contener creadoPor");
     }
 
     @Test
@@ -416,5 +429,62 @@ class EnvioServiceTest {
                 envioService.crear(request, UsuariosPrueba.admin()));
 
         verify(publicadorKafkaEnvios, never()).publicarEvento(any());
+    }
+    @Test
+    @DisplayName("Rastreo publico usa servicio, plazo y sucursal reales del catalogo y omite el courier")
+    void seguimientoUsaServicioYSucursalReales() {
+        Envio envio = crearEnvioMock(20L, "RTX-2026-REAL01", EstadoEnvio.EN_RUTA);
+        envio.setServicioId(7L);
+        envio.setSucursalOrigenId(3L);
+        LocalDateTime aceptacion = LocalDateTime.of(2026, 11, 20, 10, 0);
+        ReflectionTestUtils.setField(envio, "fechaAceptacion", aceptacion);
+        when(envioRepository.findByCodigoSeguimiento("RTX-2026-REAL01")).thenReturn(Optional.of(envio));
+        when(consultaCatalogoPublico.servicio(7L))
+                .thenReturn(Optional.of(new ServicioCatalogoResumen(7L, "Envio Estandar Regional", 3)));
+        when(consultaCatalogoPublico.sucursal(3L))
+                .thenReturn(Optional.of(new SucursalCatalogoResumen(3L, "Sucursal Providencia", "Av. Providencia", "1234", 13123)));
+
+        SeguimientoPublicoResponse r = envioService.obtenerSeguimientoPublico("RTX-2026-REAL01");
+
+        assertEquals("Envio Estandar Regional", r.servicioContratado());
+        assertNull(r.courierAsignado());
+        assertEquals(aceptacion.plusDays(3), r.fechaEstimadaEntrega());
+        assertEquals("Sucursal Providencia", r.sucursalOrigen().nombre());
+        assertEquals("Av. Providencia 1234", r.sucursalOrigen().direccion());
+        assertTrue(r.sucursalOrigen().comuna().startsWith("Providencia, "));
+    }
+
+    @Test
+    @DisplayName("Rastreo publico con catalogo no disponible responde con servicio, sucursal y fecha nulos")
+    void seguimientoConCatalogoNoDisponibleDevuelveCamposNulos() {
+        Envio envio = crearEnvioMock(21L, "RTX-2026-CAID01", EstadoEnvio.EN_BODEGA);
+        envio.setServicioId(7L);
+        envio.setSucursalOrigenId(3L);
+        ReflectionTestUtils.setField(envio, "fechaAceptacion", LocalDateTime.of(2026, 11, 20, 10, 0));
+        when(envioRepository.findByCodigoSeguimiento("RTX-2026-CAID01")).thenReturn(Optional.of(envio));
+        when(consultaCatalogoPublico.servicio(7L)).thenReturn(Optional.empty());
+        when(consultaCatalogoPublico.sucursal(3L)).thenReturn(Optional.empty());
+
+        SeguimientoPublicoResponse r = envioService.obtenerSeguimientoPublico("RTX-2026-CAID01");
+
+        assertEquals(EstadoEnvio.EN_BODEGA, r.estadoActual());
+        assertNull(r.servicioContratado());
+        assertNull(r.sucursalOrigen());
+        assertNull(r.fechaEstimadaEntrega());
+    }
+
+    @Test
+    @DisplayName("Rastreo publico de envio sin servicio ni sucursal no consulta el catalogo")
+    void seguimientoEnvioLegadoNoConsultaCatalogo() {
+        Envio envio = crearEnvioMock(22L, "RTX-2026-LEG001", EstadoEnvio.ENTREGADO);
+        envio.setServicioId(null);
+        envio.setSucursalOrigenId(null);
+        when(envioRepository.findByCodigoSeguimiento("RTX-2026-LEG001")).thenReturn(Optional.of(envio));
+
+        SeguimientoPublicoResponse r = envioService.obtenerSeguimientoPublico("RTX-2026-LEG001");
+
+        verifyNoInteractions(consultaCatalogoPublico);
+        assertNull(r.servicioContratado());
+        assertNull(r.fechaEstimadaEntrega());
     }
 }

@@ -20,6 +20,8 @@ import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Optional;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -177,6 +179,62 @@ class CatalogoClientTest {
 
         assertDoesNotThrow(() -> catalogoClient.restablecerCapacidad(5L));
 
+        mockServer.verify();
+    }
+    @Test
+    @DisplayName("obtenerServicio mapea nombre y plazoMaxDias ignorando campos extra")
+    void testObtenerServicioMapeaNombreYPlazo() {
+        String json = "{\"id\":1,\"codigo\":\"EXP-24\",\"nombre\":\"Envio Express 24h\",\"tarifaBase\":3500.00,\"plazoMaxDias\":1,\"campoExtra\":\"ignorado\"}";
+        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/servicios/1"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Servicio-Interno", SECRETO_TEST))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+        Optional<cl.rutaexpress.envios.dto.catalogo.ServicioCatalogoResumen> opt = catalogoClient.obtenerServicio(1L);
+
+        assertTrue(opt.isPresent());
+        assertEquals("Envio Express 24h", opt.get().nombre());
+        assertEquals(1, opt.get().plazoMaxDias());
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("obtenerServicio cuando catalogo responde 404 devuelve Optional vacio")
+    void testObtenerServicio404DevuelveVacio() {
+        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/servicios/99"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Servicio-Interno", SECRETO_TEST))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        Optional<cl.rutaexpress.envios.dto.catalogo.ServicioCatalogoResumen> opt = catalogoClient.obtenerServicio(99L);
+
+        assertTrue(opt.isEmpty());
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("obtenerServicio cuando catalogo responde 500 lanza CatalogoNoDisponibleException")
+    void testObtenerServicio500LanzaCatalogoNoDisponible() {
+        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/servicios/500"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Servicio-Interno", SECRETO_TEST))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        assertThrows(CatalogoNoDisponibleException.class, () -> catalogoClient.obtenerServicio(500L));
+        mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("obtenerSucursal cuando catalogo responde 404 devuelve Optional vacio")
+    void testObtenerSucursal404DevuelveVacio() {
+        mockServer.expect(requestTo("http://localhost:8082/api/catalogo/sucursales/99"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Servicio-Interno", SECRETO_TEST))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        Optional<cl.rutaexpress.envios.dto.catalogo.SucursalCatalogoResumen> opt = catalogoClient.obtenerSucursal(99L);
+
+        assertTrue(opt.isEmpty());
         mockServer.verify();
     }
 }

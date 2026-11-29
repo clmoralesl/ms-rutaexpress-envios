@@ -5,6 +5,8 @@ import cl.rutaexpress.envios.config.RabbitMQConfig;
 import cl.rutaexpress.envios.dto.*;
 import cl.rutaexpress.envios.dto.catalogo.CotizacionCatalogoRequest;
 import cl.rutaexpress.envios.dto.catalogo.CotizacionCatalogoResponse;
+import cl.rutaexpress.envios.dto.catalogo.ServicioCatalogoResumen;
+import cl.rutaexpress.envios.dto.catalogo.SucursalCatalogoResumen;
 import cl.rutaexpress.envios.entity.Comuna;
 import cl.rutaexpress.envios.entity.Envio;
 import cl.rutaexpress.envios.entity.EstadoEnvio;
@@ -38,6 +40,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,6 +64,7 @@ public class EnvioService {
     private final PublicadorRabbitMQ publicadorRabbitMQ;
     private final PublicadorKafkaEnvios publicadorKafkaEnvios;
     private final PoliticaAcceso politicaAcceso;
+    private final ConsultaCatalogoPublico consultaCatalogoPublico;
 
     @Autowired
     public EnvioService(
@@ -72,7 +76,8 @@ public class EnvioService {
             CatalogoClient catalogoClient,
             PublicadorRabbitMQ publicadorRabbitMQ,
             PublicadorKafkaEnvios publicadorKafkaEnvios,
-            PoliticaAcceso politicaAcceso) {
+            PoliticaAcceso politicaAcceso,
+            ConsultaCatalogoPublico consultaCatalogoPublico) {
         this.envioRepository = envioRepository;
         this.comunaRepository = comunaRepository;
         this.regionRepository = regionRepository;
@@ -82,6 +87,7 @@ public class EnvioService {
         this.publicadorRabbitMQ = publicadorRabbitMQ;
         this.publicadorKafkaEnvios = publicadorKafkaEnvios;
         this.politicaAcceso = politicaAcceso;
+        this.consultaCatalogoPublico = consultaCatalogoPublico;
     }
 
     public EnvioService(
@@ -92,7 +98,8 @@ public class EnvioService {
             NormalizadorDireccion normalizadorDireccion,
             CatalogoClient catalogoClient,
             PublicadorRabbitMQ publicadorRabbitMQ,
-            PublicadorKafkaEnvios publicadorKafkaEnvios) {
+            PublicadorKafkaEnvios publicadorKafkaEnvios,
+            ConsultaCatalogoPublico consultaCatalogoPublico) {
         this(
                 envioRepository,
                 comunaRepository,
@@ -102,7 +109,8 @@ public class EnvioService {
                 catalogoClient,
                 publicadorRabbitMQ,
                 publicadorKafkaEnvios,
-                new PoliticaAcceso()
+                new PoliticaAcceso(),
+                consultaCatalogoPublico
         );
     }
 
@@ -249,13 +257,29 @@ public class EnvioService {
                 ? envio.getComunaDestino().getNombre() + ", " + envio.getComunaDestino().getRegion().getNombre()
                 : "No especificada";
 
-        LocalDateTime fechaEstimada = (envio.getFechaCreacion() != null)
-                ? envio.getFechaCreacion().plusHours(24)
-                : LocalDateTime.now().plusHours(24);
-        String servicio = "Envío Express 24h";
-        String courier = "Flota de Distribución RutaExpress";
+        Optional<ServicioCatalogoResumen> servicio = (envio.getServicioId() != null)
+                ? consultaCatalogoPublico.servicio(envio.getServicioId())
+                : Optional.empty();
 
-        List<EventoSeguimientoDto> historial = construirHistorial(envio);
+        SucursalOrigenPublica sucursalOrigen = (envio.getSucursalOrigenId() != null)
+                ? consultaCatalogoPublico.sucursal(envio.getSucursalOrigenId()).map(this::aSucursalPublica).orElse(null)
+                : null;
+
+        LocalDateTime fechaEstimada = ReglasSeguimientoPublico.calcularFechaEstimada(
+                envio.getEstado(),
+                envio.getFechaAceptacion(),
+                servicio.map(ServicioCatalogoResumen::plazoMaxDias).orElse(null)
+        );
+
+        String servicioContratado = servicio.map(ServicioCatalogoResumen::nombre).orElse(null);
+        String courierAsignado = null;
+
+        List<EventoSeguimientoDto> historial = ReglasSeguimientoPublico.construirHistorial(
+                envio.getEstado(),
+                envio.getFechaCreacion(),
+                envio.getFechaAceptacion(),
+                envio.getFechaActualizacion()
+        );
 
         return new SeguimientoPublicoResponse(
                 envio.getCodigoSeguimiento(),
@@ -263,13 +287,36 @@ public class EnvioService {
                 ciudadOrigen,
                 ciudadDestino,
                 fechaEstimada,
-                servicio,
-                courier,
+                servicioContratado,
+                courierAsignado,
                 envio.getPesoKg(),
                 envio.getFechaCreacion(),
                 envio.getFechaActualizacion(),
-                historial
+                historial,
+                sucursalOrigen
         );
+    }
+
+    private SucursalOrigenPublica aSucursalPublica(SucursalCatalogoResumen sucursal) {
+        String direccion = null;
+        String calle = sucursal.calle();
+        String numero = sucursal.numero();
+        if (calle != null && !calle.isBlank() && numero != null && !numero.isBlank()) {
+            direccion = calle.trim() + " " + numero.trim();
+        } else if (calle != null && !calle.isBlank()) {
+            direccion = calle.trim();
+        } else if (numero != null && !numero.isBlank()) {
+            direccion = numero.trim();
+        }
+
+        String comuna = null;
+        if (sucursal.idComuna() != null) {
+            comuna = comunaRepository.findById(sucursal.idComuna())
+                    .map(c -> c.getNombre() + ", " + (c.getRegion() != null ? c.getRegion().getNombre() : ""))
+                    .orElse(null);
+        }
+
+        return new SucursalOrigenPublica(sucursal.nombre(), direccion, comuna);
     }
 
     public List<EnvioResponse> listar(
@@ -827,43 +874,5 @@ public class EnvioService {
         }
     }
 
-    private List<EventoSeguimientoDto> construirHistorial(Envio envio) {
-        List<EventoSeguimientoDto> eventos = new ArrayList<>();
-        LocalDateTime creacion = (envio.getFechaCreacion() != null) ? envio.getFechaCreacion() : LocalDateTime.now();
-        LocalDateTime actualizacion = (envio.getFechaActualizacion() != null) ? envio.getFechaActualizacion() : creacion;
 
-        eventos.add(new EventoSeguimientoDto(EstadoEnvio.CREADO, "Envío registrado en plataforma", creacion));
-
-        if (envio.getEstado() == EstadoEnvio.CANCELADO) {
-            eventos.add(new EventoSeguimientoDto(EstadoEnvio.CANCELADO, "Envío cancelado", actualizacion));
-            return eventos;
-        }
-
-        if (envio.getEstado() == EstadoEnvio.ACEPTADO
-                || envio.getEstado() == EstadoEnvio.EN_BODEGA
-                || envio.getEstado() == EstadoEnvio.EN_RUTA
-                || envio.getEstado() == EstadoEnvio.ENTREGADO) {
-            LocalDateTime fechaAceptado = (envio.getEstado() == EstadoEnvio.ACEPTADO) ? actualizacion : creacion.plusMinutes(45);
-            eventos.add(new EventoSeguimientoDto(EstadoEnvio.ACEPTADO, "Envío aceptado y clasificado en centro logístico", fechaAceptado));
-        }
-
-        if (envio.getEstado() == EstadoEnvio.EN_BODEGA
-                || envio.getEstado() == EstadoEnvio.EN_RUTA
-                || envio.getEstado() == EstadoEnvio.ENTREGADO) {
-            LocalDateTime fechaBodega = (envio.getEstado() == EstadoEnvio.EN_BODEGA) ? actualizacion : creacion.plusHours(2);
-            eventos.add(new EventoSeguimientoDto(EstadoEnvio.EN_BODEGA, "Recepción y rotulado de paquete en bodega central", fechaBodega));
-        }
-
-        if (envio.getEstado() == EstadoEnvio.EN_RUTA
-                || envio.getEstado() == EstadoEnvio.ENTREGADO) {
-            LocalDateTime fechaRuta = (envio.getEstado() == EstadoEnvio.EN_RUTA) ? actualizacion : creacion.plusHours(5);
-            eventos.add(new EventoSeguimientoDto(EstadoEnvio.EN_RUTA, "En transporte hacia la dirección de destino", fechaRuta));
-        }
-
-        if (envio.getEstado() == EstadoEnvio.ENTREGADO) {
-            eventos.add(new EventoSeguimientoDto(EstadoEnvio.ENTREGADO, "Paquete entregado exitosamente en destino", actualizacion));
-        }
-
-        return eventos;
-    }
 }

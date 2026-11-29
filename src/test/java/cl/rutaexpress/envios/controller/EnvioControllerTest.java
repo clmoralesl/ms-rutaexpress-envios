@@ -200,7 +200,8 @@ class EnvioControllerTest {
                 List.of(
                         new EventoSeguimientoDto(EstadoEnvio.CREADO, "Envío registrado en plataforma", ahora),
                         new EventoSeguimientoDto(EstadoEnvio.EN_RUTA, "En transporte hacia la dirección de destino", ahora)
-                )
+                ),
+                null
         );
 
         when(envioService.obtenerSeguimientoPublico(eq("RTX-2026-0001")))

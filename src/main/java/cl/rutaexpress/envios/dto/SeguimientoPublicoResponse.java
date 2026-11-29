@@ -17,6 +17,7 @@ public record SeguimientoPublicoResponse(
         BigDecimal pesoKg,
         LocalDateTime fechaCreacion,
         LocalDateTime fechaActualizacion,
-        List<EventoSeguimientoDto> historial
+        List<EventoSeguimientoDto> historial,
+        SucursalOrigenPublica sucursalOrigen
 ) {
 }
