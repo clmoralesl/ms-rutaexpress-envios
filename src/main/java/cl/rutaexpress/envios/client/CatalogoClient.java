@@ -2,6 +2,8 @@ package cl.rutaexpress.envios.client;
 
 import cl.rutaexpress.envios.dto.catalogo.CotizacionCatalogoRequest;
 import cl.rutaexpress.envios.dto.catalogo.CotizacionCatalogoResponse;
+import cl.rutaexpress.envios.dto.catalogo.ServicioCatalogoResumen;
+import cl.rutaexpress.envios.dto.catalogo.SucursalCatalogoResumen;
 import cl.rutaexpress.envios.exception.CapacidadFlotaAgotadaException;
 import cl.rutaexpress.envios.exception.CatalogoNoDisponibleException;
 import cl.rutaexpress.envios.exception.CotizacionRechazadaException;
@@ -14,12 +16,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Optional;
 
 @Component
 public class CatalogoClient {
@@ -125,6 +130,36 @@ public class CatalogoClient {
                     .toBodilessEntity();
         } catch (ResourceAccessException e) {
             log.error("Catalogo inaccesible al restablecer capacidad del servicio {}: {}", servicioId, e.getMessage());
+            throw new CatalogoNoDisponibleException("Catalogo inaccesible o con tiempo de espera agotado", e);
+        }
+    }
+
+    public Optional<ServicioCatalogoResumen> obtenerServicio(Long servicioId) {
+        try {
+            return Optional.ofNullable(restClient.get()
+                    .uri("/api/catalogo/servicios/{id}", servicioId)
+                    .retrieve()
+                    .body(ServicioCatalogoResumen.class));
+        } catch (HttpClientErrorException.NotFound e) {
+            return Optional.empty();
+        } catch (RestClientResponseException e) {
+            throw new CatalogoNoDisponibleException("Catalogo respondio HTTP " + e.getStatusCode().value());
+        } catch (ResourceAccessException e) {
+            throw new CatalogoNoDisponibleException("Catalogo inaccesible o con tiempo de espera agotado", e);
+        }
+    }
+
+    public Optional<SucursalCatalogoResumen> obtenerSucursal(Long sucursalId) {
+        try {
+            return Optional.ofNullable(restClient.get()
+                    .uri("/api/catalogo/sucursales/{id}", sucursalId)
+                    .retrieve()
+                    .body(SucursalCatalogoResumen.class));
+        } catch (HttpClientErrorException.NotFound e) {
+            return Optional.empty();
+        } catch (RestClientResponseException e) {
+            throw new CatalogoNoDisponibleException("Catalogo respondio HTTP " + e.getStatusCode().value());
+        } catch (ResourceAccessException e) {
             throw new CatalogoNoDisponibleException("Catalogo inaccesible o con tiempo de espera agotado", e);
         }
     }
