@@ -18,6 +18,7 @@ import cl.rutaexpress.envios.entity.Region;
 import cl.rutaexpress.envios.exception.AceptacionRequiereEndpointException;
 import cl.rutaexpress.envios.exception.CapacidadFlotaAgotadaException;
 import cl.rutaexpress.envios.exception.ComunaNoEncontradaException;
+import cl.rutaexpress.envios.exception.CorreoInvalidoException;
 import cl.rutaexpress.envios.exception.TransicionEstadoInvalidaException;
 import cl.rutaexpress.envios.publisher.PublicadorKafkaEnvios;
 import cl.rutaexpress.envios.publisher.PublicadorRabbitMQ;
@@ -90,6 +91,9 @@ class EnvioServiceTest {
     @Captor
     private ArgumentCaptor<EventoEnvioKafka> eventoKafkaCaptor;
 
+    @Captor
+    private ArgumentCaptor<Envio> envioCaptor;
+
     private EnvioService envioService;
 
     private Region regionMetropolitana;
@@ -157,6 +161,7 @@ class EnvioServiceTest {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+        envio.setRemitenteEmail("remitente@empresa.cl");
         return envio;
     }
 
@@ -486,5 +491,80 @@ class EnvioServiceTest {
         verifyNoInteractions(consultaCatalogoPublico);
         assertNull(r.servicioContratado());
         assertNull(r.fechaEstimadaEntrega());
+    }
+    @Test
+    void testCrearConDestinatarioEmailLoGuardaNormalizado() {
+        when(envioRepository.save(envioCaptor.capture())).thenAnswer(inv -> {
+            Envio e = inv.getArgument(0);
+            try {
+                var f = Envio.class.getDeclaredField("id");
+                f.setAccessible(true);
+                f.set(e, 99L);
+            } catch (Exception ex) {}
+            return e;
+        });
+        envioService.crear(TestEnvioFactory.crearRequestConDestinatario(" Ana.Perez+Casa@Correo.CL "), UsuariosPrueba.admin());
+        assertEquals("ana.perez+casa@correo.cl", envioCaptor.getValue().getDestinatarioEmail());
+    }
+
+    @Test
+    void testCrearDestinatarioEmailEnBlancoQuedaNulo() {
+        when(envioRepository.save(envioCaptor.capture())).thenAnswer(inv -> {
+            Envio e = inv.getArgument(0);
+            try {
+                var f = Envio.class.getDeclaredField("id");
+                f.setAccessible(true);
+                f.set(e, 99L);
+            } catch (Exception ex) {}
+            return e;
+        });
+        envioService.crear(TestEnvioFactory.crearRequestConDestinatario("   "), UsuariosPrueba.clienteA());
+        assertNull(envioCaptor.getValue().getDestinatarioEmail());
+    }
+
+    @Test
+    void testCrearDestinatarioEmailInvalidoNoGuarda() {
+        assertThrows(CorreoInvalidoException.class, () ->
+                envioService.crear(TestEnvioFactory.crearRequestConDestinatario("no-es-un-correo"), UsuariosPrueba.clienteA()));
+        verify(envioRepository, never()).save(any());
+    }
+
+    @Test
+    void testAceptarSinCorreosPublicaSoloTicket() {
+        Envio envio = crearEnvioPreregistrado(10L, "RE-TEST-010", 2L);
+        envio.setRemitenteEmail(null);
+        when(envioRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(envio));
+        when(envioRepository.saveAndFlush(any(Envio.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(2L, 1L, 7000L));
+        iniciarTransaccionSimulada();
+        envioService.aceptar(10L, TestEnvioFactory.aceptacionValida(), UsuariosPrueba.admin());
+        confirmarTransaccionSimulada();
+        verify(publicadorRabbitMQ, never()).publicar(any(), eq(RabbitMQConfig.ROUTING_KEY_EMAIL), any());
+        verify(publicadorRabbitMQ, times(1)).publicar(any(), eq(RabbitMQConfig.ROUTING_KEY_WAREHOUSE), any());
+    }
+
+    @Test
+    void testEnRutaSinCorreosNoPublica() {
+        Envio envio = crearEnvioMock(20L, "RE-TEST-011", EstadoEnvio.EN_BODEGA);
+        envio.setRemitenteEmail(null);
+        when(envioRepository.findByIdParaActualizar(20L)).thenReturn(Optional.of(envio));
+        when(envioRepository.save(any(Envio.class))).thenAnswer(inv -> inv.getArgument(0));
+        envioService.actualizarEstado(20L, EstadoEnvio.EN_RUTA, UsuariosPrueba.admin());
+        verify(publicadorRabbitMQ, never()).publicar(any(), any(), any());
+        verify(publicadorKafkaEnvios, times(1)).publicarEvento(any());
+    }
+
+    @Test
+    void testEntregadoSoloDestinatarioLlevaSuDireccion() {
+        Envio envio = crearEnvioMock(30L, "RE-TEST-012", EstadoEnvio.EN_RUTA);
+        envio.setRemitenteEmail(null);
+        envio.setDestinatarioEmail("ana@correo.cl");
+        when(envioRepository.findByIdParaActualizar(30L)).thenReturn(Optional.of(envio));
+        when(envioRepository.save(any(Envio.class))).thenAnswer(inv -> inv.getArgument(0));
+        envioService.actualizarEstado(30L, EstadoEnvio.ENTREGADO, UsuariosPrueba.admin());
+        verify(publicadorRabbitMQ).publicar(eq(RabbitMQConfig.EXCHANGE_DIRECT), eq(RabbitMQConfig.ROUTING_KEY_EMAIL), mensajeCaptor.capture());
+        NotificacionEmailPayload p = (NotificacionEmailPayload) mensajeCaptor.getValue().datos();
+        assertNull(p.emailRemitente());
+        assertEquals("ana@correo.cl", p.emailDestinatario());
     }
 }

@@ -49,7 +49,8 @@ public final class TestEnvioFactory {
                 null,
                 null,
                 null,
-                remitenteEmail
+                remitenteEmail,
+                null
         );
     }
 
@@ -65,7 +66,25 @@ public final class TestEnvioFactory {
                 null,
                 null,
                 null,
-                "remitente@empresa.cl"
+                "remitente@empresa.cl",
+                null
+        );
+    }
+
+    public static CrearEnvioRequest crearRequestConDestinatario(String destinatarioEmail) {
+        return new CrearEnvioRequest(
+                null,
+                "11111111-1",
+                "22222222-2",
+                SUCURSAL_POR_DEFECTO,
+                SERVICIO_POR_DEFECTO,
+                new DireccionRequest("Calle Los Aromos", "456", null, 13101),
+                new BigDecimal("3.00"),
+                null,
+                null,
+                null,
+                "remitente@empresa.cl",
+                destinatarioEmail
         );
     }
 

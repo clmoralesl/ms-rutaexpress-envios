@@ -54,7 +54,10 @@ public record CrearEnvioRequest(
         Integer altoCm,
 
         // Solo se considera cuando el usuario puede gestionar (ADMIN o DESPACHADOR); para CLIENTE se usa el correo del token
-        String remitenteEmail
+        String remitenteEmail,
+
+        // Correo del destinatario (opcional, para notificaciones de estado)
+        String destinatarioEmail
 ) {
 
     @AssertTrue(message = "Las medidas deben informarse completas (largo, ancho y alto) o no informarse")

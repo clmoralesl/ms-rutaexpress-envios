@@ -114,6 +114,9 @@ public class Envio {
     @Column(name = "remitente_email", length = 254)
     private String remitenteEmail;
 
+    @Column(name = "destinatario_email", length = 254)
+    private String destinatarioEmail;
+
     @Column(name = "verificado_por_email", length = 320)
     private String verificadoPorEmail;
 
@@ -339,6 +342,14 @@ public class Envio {
 
     public void setRemitenteEmail(String remitenteEmail) {
         this.remitenteEmail = remitenteEmail;
+    }
+
+    public String getDestinatarioEmail() {
+        return destinatarioEmail;
+    }
+
+    public void setDestinatarioEmail(String destinatarioEmail) {
+        this.destinatarioEmail = destinatarioEmail;
     }
 
     public String getVerificadoPorEmail() {

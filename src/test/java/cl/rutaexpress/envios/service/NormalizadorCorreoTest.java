@@ -2,6 +2,9 @@ package cl.rutaexpress.envios.service;
 
 import cl.rutaexpress.envios.exception.CorreoInvalidoException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -59,5 +62,35 @@ class NormalizadorCorreoTest {
         assertNull(NormalizadorCorreo.normalizarOpcional("no valido"));
         assertNull(NormalizadorCorreo.normalizarOpcional(null));
         assertEquals("ana@empresa.cl", NormalizadorCorreo.normalizarOpcional(" ANA@empresa.cl"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "\t"})
+    void normalizarSiInformadoDevuelveNuloSinDato(String valor) {
+        assertNull(NormalizadorCorreo.normalizarSiInformado(valor));
+    }
+
+    @Test
+    void normalizarSiInformadoNormaliza() {
+        assertEquals("ana.perez+casa@correo.cl", NormalizadorCorreo.normalizarSiInformado(" Ana.Perez+Casa@Correo.CL "));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no-es-un-correo", "a@b@correo.cl", "ana perez@correo.cl"})
+    void normalizarSiInformadoRechazaInvalido(String valor) {
+        assertThrows(CorreoInvalidoException.class, () -> NormalizadorCorreo.normalizarSiInformado(valor));
+    }
+
+    @Test
+    void aceptaLargoMaximo() {
+        String correo = "a".repeat(64) + "@" + "b".repeat(186) + ".cl";   // 254
+        assertEquals(254, NormalizadorCorreo.normalizarSiInformado(correo).length());
+    }
+
+    @Test
+    void rechazaLargoMayorAlMaximo() {
+        String correo = "a".repeat(64) + "@" + "b".repeat(187) + ".cl";   // 255
+        assertThrows(CorreoInvalidoException.class, () -> NormalizadorCorreo.normalizarSiInformado(correo));
     }
 }
