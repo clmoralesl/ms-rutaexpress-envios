@@ -128,6 +128,7 @@ public class EnvioService {
         } else {
             remitenteEmail = NormalizadorCorreo.normalizarOpcional(usuario.email());
         }
+        String destinatarioEmail = NormalizadorCorreo.normalizarSiInformado(request.destinatarioEmail());
 
         // 1. Validar la comuna de destino antes de llamar al catalogo
         Comuna comunaDestino = comunaRepository.findById(request.destino().idComuna())
@@ -199,6 +200,7 @@ public class EnvioService {
         envio.setMedidasDeclaradas(medidasDeclaradas);
         envio.setPrecioEstimado(InstantaneaPrecio.desde(cotizacion));
         envio.setRemitenteEmail(remitenteEmail);
+        envio.setDestinatarioEmail(destinatarioEmail);
 
         Envio envioGuardado = envioRepository.save(envio);
 
@@ -711,26 +713,9 @@ public class EnvioService {
 
         if (nuevoEstado == EstadoEnvio.ACEPTADO) {
             // 1. Mensaje de notificacion por email
-            NotificacionEmailPayload payloadEmail = new NotificacionEmailPayload(
-                    envio.getId(),
-                    envio.getCodigoSeguimiento(),
-                    envio.getRutRemitente(),
-                    envio.getRutDestinatario(),
-                    nuevoEstado,
+            publicarCorreo(envio, nuevoEstado, "EMAIL_ENVIO_ACEPTADO",
                     "Envio Aceptado - " + envio.getCodigoSeguimiento(),
-                    "Su envio ha sido aceptado y se encuentra en preparacion.",
-                    LocalDateTime.now()
-            );
-            MensajeEnvelope<NotificacionEmailPayload> mensajeEmail = MensajeEnvelope.de(
-                    "EMAIL_ENVIO_ACEPTADO",
-                    correlationId,
-                    payloadEmail
-            );
-            publicadorRabbitMQ.publicar(
-                    RabbitMQConfig.EXCHANGE_DIRECT,
-                    RabbitMQConfig.ROUTING_KEY_EMAIL,
-                    mensajeEmail
-            );
+                    "Su envio ha sido aceptado y se encuentra en preparacion.", correlationId);
 
             // 2. Mensaje para ticket de picking en bodega con datos estructurados
             TicketBodegaPayload payloadBodega = new TicketBodegaPayload(
@@ -797,48 +782,27 @@ public class EnvioService {
                     mensajeEtiqueta
             );
         } else if (nuevoEstado == EstadoEnvio.EN_RUTA) {
-            NotificacionEmailPayload payloadEmail = new NotificacionEmailPayload(
-                    envio.getId(),
-                    envio.getCodigoSeguimiento(),
-                    envio.getRutRemitente(),
-                    envio.getRutDestinatario(),
-                    nuevoEstado,
+            publicarCorreo(envio, nuevoEstado, "EMAIL_ENVIO_EN_RUTA",
                     "Envio en Ruta - " + envio.getCodigoSeguimiento(),
-                    "Su envio se encuentra en ruta hacia la direccion de destino.",
-                    LocalDateTime.now()
-            );
-            MensajeEnvelope<NotificacionEmailPayload> mensajeEmail = MensajeEnvelope.de(
-                    "EMAIL_ENVIO_EN_RUTA",
-                    correlationId,
-                    payloadEmail
-            );
-            publicadorRabbitMQ.publicar(
-                    RabbitMQConfig.EXCHANGE_DIRECT,
-                    RabbitMQConfig.ROUTING_KEY_EMAIL,
-                    mensajeEmail
-            );
+                    "Su envio se encuentra en ruta hacia la direccion de destino.", correlationId);
         } else if (nuevoEstado == EstadoEnvio.ENTREGADO) {
-            NotificacionEmailPayload payloadEmail = new NotificacionEmailPayload(
-                    envio.getId(),
-                    envio.getCodigoSeguimiento(),
-                    envio.getRutRemitente(),
-                    envio.getRutDestinatario(),
-                    nuevoEstado,
+            publicarCorreo(envio, nuevoEstado, "EMAIL_ENVIO_ENTREGADO",
                     "Envio Entregado - " + envio.getCodigoSeguimiento(),
-                    "Su envio ha sido entregado exitosamente en la direccion de destino.",
-                    LocalDateTime.now()
-            );
-            MensajeEnvelope<NotificacionEmailPayload> mensajeEmail = MensajeEnvelope.de(
-                    "EMAIL_ENVIO_ENTREGADO",
-                    correlationId,
-                    payloadEmail
-            );
-            publicadorRabbitMQ.publicar(
-                    RabbitMQConfig.EXCHANGE_DIRECT,
-                    RabbitMQConfig.ROUTING_KEY_EMAIL,
-                    mensajeEmail
-            );
+                    "Su envio ha sido entregado exitosamente en la direccion de destino.", correlationId);
         }
+    }
+
+    private void publicarCorreo(Envio envio, EstadoEnvio estado, String tipo, String asunto, String mensaje, String correlationId) {
+        if (envio.getRemitenteEmail() == null && envio.getDestinatarioEmail() == null) {
+            log.info("Envio sin correos registrados; no se publica notificacion: codigo={}, estado={}",
+                    envio.getCodigoSeguimiento(), estado);
+            return;
+        }
+        NotificacionEmailPayload payload = new NotificacionEmailPayload(
+                envio.getId(), envio.getCodigoSeguimiento(), envio.getRutRemitente(), envio.getRutDestinatario(),
+                estado, asunto, mensaje, LocalDateTime.now(), envio.getRemitenteEmail(), envio.getDestinatarioEmail());
+        publicadorRabbitMQ.publicar(RabbitMQConfig.EXCHANGE_DIRECT, RabbitMQConfig.ROUTING_KEY_EMAIL,
+                MensajeEnvelope.de(tipo, correlationId, payload));
     }
 
     private Envio buscarPorId(Long id) {

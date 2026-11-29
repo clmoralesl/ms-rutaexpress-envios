@@ -21,6 +21,14 @@ public final class NormalizadorCorreo {
     private NormalizadorCorreo() {
     }
 
+    /** Correo opcional escrito por el usuario: nulo o en blanco no se informa; si se informa, debe ser valido. */
+    public static String normalizarSiInformado(String correo) {
+        if (correo == null || correo.isBlank()) {
+            return null;
+        }
+        return normalizar(correo);
+    }
+
     public static String normalizar(String correo) {
         if (correo == null) {
             throw new CorreoInvalidoException("El correo es obligatorio");

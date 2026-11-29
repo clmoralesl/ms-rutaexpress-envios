@@ -12,6 +12,8 @@ public record NotificacionEmailPayload(
         EstadoEnvio estado,
         String asunto,
         String mensaje,
-        LocalDateTime fecha
+        LocalDateTime fecha,
+        String emailRemitente,
+        String emailDestinatario
 ) {
 }
