@@ -46,7 +46,7 @@ class PublicadorKafkaEnviosTest {
         Envio envio = new Envio(
                 codigo,
                 "12345678-5",
-                "98765432-1",
+                "98765432-5",
                 "Av. Alameda 100",
                 "Av. Vitacura 200",
                 new BigDecimal("5.50"),

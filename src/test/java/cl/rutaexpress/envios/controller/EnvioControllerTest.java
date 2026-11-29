@@ -1,5 +1,6 @@
 package cl.rutaexpress.envios.controller;
 
+import cl.rutaexpress.envios.TestEnvioFactory;
 import cl.rutaexpress.envios.dto.AceptarEnvioRequest;
 import cl.rutaexpress.envios.dto.ActualizarEstadoRequest;
 import cl.rutaexpress.envios.dto.EnvioResponse;
@@ -227,5 +228,36 @@ class EnvioControllerTest {
         mockMvc.perform(get("/api/envios/publico/seguimiento/INEXISTENTE"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("No existe un envío con código de seguimiento INEXISTENTE"));
+    }
+    @Test
+    @DisplayName("POST /api/envios con RUT invalido retorna 400 con errores.rutRemitente y no invoca al servicio")
+    void crearConRutInvalidoResponde400() throws Exception {
+        var request = TestEnvioFactory.crearRequestValido("12345678-9", "11111111-1", new BigDecimal("2.00"));
+        mockMvc.perform(post("/api/envios")
+                        .header("X-Servicio-Interno", SECRETO)
+                        .header("X-Usuario-Oid", OID_ADMIN)
+                        .header("X-Usuario-Roles", "CLIENTE")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("Error de validación en la solicitud"))
+                .andExpect(jsonPath("$.errores.rutRemitente").value("El RUT del remitente no es válido"))
+                .andExpect(jsonPath("$.errores.rutDestinatario").doesNotExist());
+        verifyNoInteractions(envioService);
+    }
+
+    @Test
+    @DisplayName("POST /api/envios acepta RUT con puntos y k minuscula")
+    void crearConRutConPuntosYkResponde201() throws Exception {
+        var request = TestEnvioFactory.crearRequestValido("12.345.678-5", "11223344-k", new BigDecimal("2.00"));
+        when(envioService.crear(any(), any())).thenReturn(null);
+        mockMvc.perform(post("/api/envios")
+                        .header("X-Servicio-Interno", SECRETO)
+                        .header("X-Usuario-Oid", OID_ADMIN)
+                        .header("X-Usuario-Roles", "CLIENTE")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+        verify(envioService).crear(any(), any());
     }
 }

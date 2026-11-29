@@ -82,7 +82,7 @@ class EnvioEndpointRabbitMQIntegrationTest {
         when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(1L, 1L, 6000L));
 
         // 1. Crear envio via POST /api/envios
-        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("12345678-5", "98765432-1", new BigDecimal("3.50"));
+        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("12345678-5", "98765432-5", new BigDecimal("3.50"));
 
         ResponseEntity<EnvioResponse> crearResp = restTemplate.postForEntity(
                 "/api/envios",
@@ -159,7 +159,7 @@ class EnvioEndpointRabbitMQIntegrationTest {
 
         // Crear envio con el servicio 3
         CrearEnvioRequest crearReq = TestEnvioFactory.crearRequest(
-                "12345678-5", "98765432-1", new BigDecimal("1.50"), 3L, 1L, "remitente@empresa.cl");
+                "12345678-5", "98765432-5", new BigDecimal("1.50"), 3L, 1L, "remitente@empresa.cl");
         ResponseEntity<EnvioResponse> crearResp = restTemplate.postForEntity("/api/envios", crearReq, EnvioResponse.class);
         Long envioId = crearResp.getBody().id();
 
@@ -187,7 +187,7 @@ class EnvioEndpointRabbitMQIntegrationTest {
     @DisplayName("Endpoint Real: Respuesta 400 Bad Request en transicion invalida")
     void testTransicionInvalidaEndpoint() {
         when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(1L, 1L, 6000L));
-        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("12345678-5", "98765432-1", new BigDecimal("2.00"));
+        CrearEnvioRequest crearReq = TestEnvioFactory.crearRequestValido("12345678-5", "98765432-5", new BigDecimal("2.00"));
         ResponseEntity<EnvioResponse> crearResp = restTemplate.postForEntity("/api/envios", crearReq, EnvioResponse.class);
         Long envioId = crearResp.getBody().id();
 

@@ -259,6 +259,27 @@ class EnvioAutorizacionTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("Un envio legado con RUT invalido se sigue leyendo sin error (issue #75)")
+    void envioLegadoConRutInvalidoSeSigueLeyendo() throws Exception {
+        Comuna santiago = comunaRepository.findById(13101).orElseThrow();
+        Envio legado = new Envio("RTX-TEST-075", "12345678-9", "76543210-K",
+                "Calle G", "700", null, santiago,
+                "Av H", "800", null, santiago,
+                new BigDecimal("1.50"), EstadoEnvio.CREADO);
+        legado.setCreadoPorOid(OID_CLIENTE_A);
+        legado.setCreadoPorEmail("clientea@empresa.cl");
+        Long id = envioRepository.save(legado).getId();
+
+        mockMvc.perform(get("/api/envios/" + id)
+                        .header("X-Servicio-Interno", SECRETO_VALIDO)
+                        .header("X-Usuario-Oid", OID_CLIENTE_A)
+                        .header("X-Usuario-Roles", "CLIENTE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rutRemitente", is("12345678-9")))
+                .andExpect(jsonPath("$.rutDestinatario", is("76543210-K")));
+    }
+
     // -------------------------------------------------------------------------
     // 4. Creación de Envío y Registro de Propietario
     // -------------------------------------------------------------------------
@@ -266,7 +287,7 @@ class EnvioAutorizacionTest {
     @Test
     @DisplayName("Al crear envio con CLIENTE se persiste creadoPorOid y creadoPorEmail")
     void crearEnvioRegistraPropietario() throws Exception {
-        CrearEnvioRequest request = TestEnvioFactory.crearRequestValido("15678901-2", "18234567-8", new BigDecimal("4.20"));
+        CrearEnvioRequest request = TestEnvioFactory.crearRequestValido("15678901-1", "18234567-9", new BigDecimal("4.20"));
 
         String respuestaJson = mockMvc.perform(post("/api/envios")
                         .header("X-Servicio-Interno", SECRETO_VALIDO)
@@ -288,7 +309,7 @@ class EnvioAutorizacionTest {
     @Test
     @DisplayName("Rol OPERADOR recibe 403 Forbidden al intentar crear un envio")
     void operadorNoPuedeCrearEnvio() throws Exception {
-        CrearEnvioRequest request = TestEnvioFactory.crearRequestValido("15678901-2", "18234567-8", new BigDecimal("1.00"));
+        CrearEnvioRequest request = TestEnvioFactory.crearRequestValido("15678901-1", "18234567-9", new BigDecimal("1.00"));
 
         mockMvc.perform(post("/api/envios")
                         .header("X-Servicio-Interno", SECRETO_VALIDO)

@@ -1,5 +1,6 @@
 package cl.rutaexpress.envios.service;
 
+import cl.rutaexpress.envios.validation.NormalizadorRut;
 import cl.rutaexpress.envios.client.CatalogoClient;
 import cl.rutaexpress.envios.config.RabbitMQConfig;
 import cl.rutaexpress.envios.dto.*;
@@ -226,8 +227,8 @@ public class EnvioService {
         // 5. Persistir entidad con estructura normalizada 3FN y propietario
         Envio envio = new Envio(
                 codigoSeguimiento,
-                request.rutRemitente(),
-                request.rutDestinatario(),
+                NormalizadorRut.normalizar(request.rutRemitente()),
+                NormalizadorRut.normalizar(request.rutDestinatario()),
                 calleOrigen,
                 numeroOrigen,
                 complementoOrigen,
