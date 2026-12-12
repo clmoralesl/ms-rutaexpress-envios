@@ -13,7 +13,6 @@ import cl.rutaexpress.envios.entity.Envio;
 import cl.rutaexpress.envios.entity.EstadoEnvio;
 import cl.rutaexpress.envios.entity.InstantaneaPrecio;
 import cl.rutaexpress.envios.entity.Medidas;
-import cl.rutaexpress.envios.entity.Region;
 import cl.rutaexpress.envios.exception.AceptacionRequiereEndpointException;
 import cl.rutaexpress.envios.entity.MotivoCancelacion;
 import cl.rutaexpress.envios.exception.CancelacionRequiereEndpointException;
@@ -682,22 +681,6 @@ public class EnvioService {
                 RabbitMQConfig.ROUTING_KEY_LABEL,
                 mensajeEtiqueta
         );
-    }
-
-    public List<RegionConComunasResponse> listarCatalogoGeografico() {
-        List<Region> regiones = regionRepository.findAllByOrderByIdRegionAsc();
-        return regiones.stream()
-                .map(r -> new RegionConComunasResponse(
-                        r.getIdRegion(),
-                        r.getNombre(),
-                        r.getComunas().stream()
-                                .map(c -> new RegionConComunasResponse.ComunaItemResponse(
-                                         c.getIdComuna(),
-                                         c.getNombre()
-                                ))
-                                .toList()
-                ))
-                .toList();
     }
 
     private String generarCodigoUnicoConReintentos() {

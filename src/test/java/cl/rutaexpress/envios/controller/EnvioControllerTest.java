@@ -11,6 +11,7 @@ import cl.rutaexpress.envios.exception.CapacidadFlotaAgotadaException;
 import cl.rutaexpress.envios.exception.EnvioNoEncontradoException;
 import cl.rutaexpress.envios.exception.GlobalExceptionHandler;
 import cl.rutaexpress.envios.exception.TransicionEstadoInvalidaException;
+import cl.rutaexpress.envios.service.ConsultaCatalogoGeografico;
 import cl.rutaexpress.envios.service.EnvioService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +57,9 @@ class EnvioControllerTest {
 
     @MockBean
     private EnvioService envioService;
+
+    @MockBean
+    private ConsultaCatalogoGeografico consultaCatalogoGeografico;
 
     @Test
     @DisplayName("PUT /api/envios/{id}/estado retorna 200 OK en transicion valida")
