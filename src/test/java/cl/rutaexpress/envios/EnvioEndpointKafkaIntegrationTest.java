@@ -59,7 +59,7 @@ class EnvioEndpointKafkaIntegrationTest {
     @BeforeAll
     static void inicializarTopicoPrueba() {
         try (AdminClient admin = AdminClient.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092"))) {
-            admin.createTopics(List.of(new NewTopic(TOPICO_PRUEBA, 3, (short) 1))).all().get(10, TimeUnit.SECONDS);
+            admin.createTopics(List.of(new NewTopic(TOPICO_PRUEBA, 3, (short) 3))).all().get(10, TimeUnit.SECONDS);
         } catch (Exception ignored) {
         }
     }
