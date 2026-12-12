@@ -15,6 +15,7 @@ public class ConfiguracionCache {
 
     public static final String CACHE_SERVICIOS = "catalogoServicios";
     public static final String CACHE_SUCURSALES = "catalogoSucursales";
+    public static final String CACHE_GEOGRAFIA = "catalogoGeografico";
 
     @Bean
     public CacheManager cacheManager() {
@@ -22,6 +23,10 @@ public class ConfiguracionCache {
         manager.setCaffeine(Caffeine.newBuilder()
                 .maximumSize(500)
                 .expireAfterWrite(Duration.ofMinutes(10)));
+        manager.registerCustomCache(CACHE_GEOGRAFIA, Caffeine.newBuilder()
+                .maximumSize(1)
+                .expireAfterWrite(Duration.ofHours(12))
+                .build());
         return manager;
     }
 }

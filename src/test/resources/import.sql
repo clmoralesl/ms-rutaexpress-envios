@@ -1,4 +1,4 @@
-﻿INSERT INTO USER_ENVIOS.REGIONES (id_region, nombre) VALUES (1, 'Tarapacá');
+INSERT INTO USER_ENVIOS.REGIONES (id_region, nombre) VALUES (1, 'Tarapacá');
 INSERT INTO USER_ENVIOS.REGIONES (id_region, nombre) VALUES (2, 'Antofagasta');
 INSERT INTO USER_ENVIOS.REGIONES (id_region, nombre) VALUES (3, 'Atacama');
 INSERT INTO USER_ENVIOS.REGIONES (id_region, nombre) VALUES (4, 'Coquimbo');

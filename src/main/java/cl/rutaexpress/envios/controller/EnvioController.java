@@ -3,6 +3,7 @@ package cl.rutaexpress.envios.controller;
 import cl.rutaexpress.envios.dto.*;
 import cl.rutaexpress.envios.entity.EstadoEnvio;
 import cl.rutaexpress.envios.security.UsuarioActual;
+import cl.rutaexpress.envios.service.ConsultaCatalogoGeografico;
 import cl.rutaexpress.envios.service.EnvioService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -18,9 +19,12 @@ import java.util.List;
 public class EnvioController {
 
     private final EnvioService envioService;
+    private final ConsultaCatalogoGeografico consultaCatalogoGeografico;
 
-    public EnvioController(EnvioService envioService) {
+    public EnvioController(EnvioService envioService,
+                           ConsultaCatalogoGeografico consultaCatalogoGeografico) {
         this.envioService = envioService;
+        this.consultaCatalogoGeografico = consultaCatalogoGeografico;
     }
 
     @PostMapping
@@ -123,7 +127,7 @@ public class EnvioController {
     @GetMapping("/geografia/regiones")
     public ResponseEntity<List<RegionConComunasResponse>> listarCatalogoGeografico() {
         return ResponseEntity.ok(
-                envioService.listarCatalogoGeografico()
+                consultaCatalogoGeografico.listar()
         );
     }
 }
