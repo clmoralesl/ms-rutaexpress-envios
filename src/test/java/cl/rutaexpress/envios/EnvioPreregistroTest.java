@@ -2,7 +2,9 @@ package cl.rutaexpress.envios;
 
 import cl.rutaexpress.envios.client.CatalogoClient;
 import cl.rutaexpress.envios.dto.CrearEnvioRequest;
+import cl.rutaexpress.envios.dto.EventoEnvioKafka;
 import cl.rutaexpress.envios.dto.catalogo.CotizacionCatalogoRequest;
+import cl.rutaexpress.envios.dto.catalogo.ServicioCatalogoResumen;
 import cl.rutaexpress.envios.entity.Envio;
 import cl.rutaexpress.envios.exception.CatalogoNoDisponibleException;
 import cl.rutaexpress.envios.exception.CotizacionRechazadaException;
@@ -25,9 +27,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -119,6 +123,43 @@ class EnvioPreregistroTest {
 
         assertEquals(antes, envioRepository.count());
         verify(publicadorKafkaEnvios, never()).publicarEvento(any());
+    }
+
+    // Cada prueba usa un servicio propio: la consulta del nombre queda en cache
+    private Map<String, Object> detallesAlCrearConServicio(Long servicioId) throws Exception {
+        when(catalogoClient.cotizar(any())).thenReturn(TestEnvioFactory.cotizacion(servicioId, 1L, 6000L));
+        Map<String, Object> solicitud = cuerpo(TestEnvioFactory.crearRequestValido());
+        solicitud.put("servicioId", servicioId);
+
+        crearComoAdmin(solicitud).andExpect(status().isCreated());
+
+        ArgumentCaptor<EventoEnvioKafka> evento = ArgumentCaptor.forClass(EventoEnvioKafka.class);
+        verify(publicadorKafkaEnvios).publicarEvento(evento.capture());
+        return evento.getValue().detalles();
+    }
+
+    @Test
+    @DisplayName("El evento de creacion lleva el nombre del servicio contratado")
+    void eventoDeCreacionLlevaElNombreDelServicio() throws Exception {
+        when(catalogoClient.obtenerServicio(7701L))
+                .thenReturn(Optional.of(new ServicioCatalogoResumen(7701L, "Entrega Mismo Dia", 1)));
+
+        Map<String, Object> detalles = detallesAlCrearConServicio(7701L);
+
+        assertEquals("Entrega Mismo Dia", detalles.get("servicio"));
+        assertEquals(7701L, detalles.get("servicioId"));
+    }
+
+    @Test
+    @DisplayName("Si el catalogo no entrega el nombre, el envio se crea y el evento omite el campo")
+    void sinNombreDelServicioElEnvioSeCreaIgual() throws Exception {
+        when(catalogoClient.obtenerServicio(7702L))
+                .thenThrow(new CatalogoNoDisponibleException("catalogo sin respuesta"));
+
+        Map<String, Object> detalles = detallesAlCrearConServicio(7702L);
+
+        assertFalse(detalles.containsKey("servicio"));
+        assertEquals(1, envioRepository.count());
     }
 
     @Test
