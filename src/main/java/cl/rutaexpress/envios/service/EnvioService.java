@@ -257,6 +257,10 @@ public class EnvioService {
 
         Map<String, Object> detallesCreacion = new LinkedHashMap<>();
         detallesCreacion.put("servicioId", request.servicioId());
+        // Reportes agrupa por este nombre; si el catalogo no lo entrega, el envio se crea igual (issue #151)
+        consultaCatalogoPublico.servicio(request.servicioId())
+                .map(ServicioCatalogoResumen::nombre)
+                .ifPresent(nombre -> detallesCreacion.put("servicio", nombre));
         detallesCreacion.put("sucursalOrigenId", request.sucursalOrigenId());
         detallesCreacion.put("precioEstimadoClp", cotizacion.totalClp());
         detallesCreacion.put("zonaEstimada", cotizacion.zona());

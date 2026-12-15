@@ -29,7 +29,7 @@ public class ConsultaCatalogoPublico {
         try {
             return catalogoClient.obtenerServicio(servicioId);
         } catch (CatalogoNoDisponibleException | RestClientException e) {
-            log.warn("Rastreo publico sin datos del servicio {}: {}", servicioId, e.getMessage());
+            log.warn("Sin datos del servicio {} en el catalogo: {}", servicioId, e.getMessage());
             return Optional.empty();
         }
     }
