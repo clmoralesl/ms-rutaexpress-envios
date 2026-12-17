@@ -66,6 +66,13 @@ public class GlobalExceptionHandler {
                 .body(Map.of("mensaje", ex.getMessage()));
     }
 
+    @ExceptionHandler(AvisosSaturadosException.class)
+    public ResponseEntity<Map<String, String>> manejarAvisosSaturados(AvisosSaturadosException ex) {
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("mensaje", ex.getMessage()));
+    }
+
     @ExceptionHandler(CatalogoNoDisponibleException.class)
     public ResponseEntity<Map<String, String>> manejarCatalogoNoDisponible(
             CatalogoNoDisponibleException ex) {

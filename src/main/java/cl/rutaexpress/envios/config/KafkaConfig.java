@@ -10,7 +10,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -50,6 +52,12 @@ public class KafkaConfig {
                 new StringSerializer(),
                 jsonSerializer
         );
+    }
+
+    /** Dos reintentos ante un fallo transitorio (por ejemplo, Oracle); despues se registra y se omite el aviso. */
+    @Bean
+    public DefaultErrorHandler manejadorErroresKafka() {
+        return new DefaultErrorHandler(new FixedBackOff(1000L, 2L));
     }
 
     @Bean

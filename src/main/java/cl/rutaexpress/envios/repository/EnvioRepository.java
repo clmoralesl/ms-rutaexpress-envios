@@ -2,6 +2,7 @@ package cl.rutaexpress.envios.repository;
 
 import cl.rutaexpress.envios.entity.Envio;
 import cl.rutaexpress.envios.entity.EstadoEnvio;
+import cl.rutaexpress.envios.security.PropietarioEnvio;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Sort;
@@ -45,6 +46,10 @@ public interface EnvioRepository
     List<Envio> findAll(Specification<Envio> spec);
 
     boolean existsByCodigoSeguimiento(String codigoSeguimiento);
+
+    @Query("select new cl.rutaexpress.envios.security.PropietarioEnvio(e.creadoPorOid, e.remitenteEmail) "
+            + "from Envio e where e.id = :id")
+    Optional<PropietarioEnvio> findPropietarioById(@Param("id") Long id);
 
     /**
      * Lectura con bloqueo pesimista de escritura (SELECT ... FOR UPDATE WAIT 3 en Oracle).
