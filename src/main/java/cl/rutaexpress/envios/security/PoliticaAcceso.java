@@ -36,10 +36,25 @@ public class PoliticaAcceso {
         if (puedeVerTodos(usuario)) {
             return true;
         }
-        if (envio.getCreadoPorOid() != null && envio.getCreadoPorOid().equals(usuario.oid())) {
+        return esPropietario(usuario,
+                new PropietarioEnvio(envio.getCreadoPorOid(), envio.getRemitenteEmail()), correoNormalizado);
+    }
+
+    /** Propiedad estricta: creador o remitente. A diferencia de puedeVerEnvio, el rol no amplia el resultado. */
+    public boolean esPropietario(UsuarioActual usuario, PropietarioEnvio propietario, String correoNormalizado) {
+        if (usuario == null || propietario == null) {
+            return false;
+        }
+        if (propietario.oid() != null && propietario.oid().equals(usuario.oid())) {
             return true;
         }
-        return correoNormalizado != null && correoNormalizado.equals(envio.getRemitenteEmail());
+        return correoNormalizado != null && correoNormalizado.equals(propietario.correo());
+    }
+
+    public void validarPuedeRecibirAvisos(UsuarioActual usuario) {
+        if (usuario == null || !tieneRol(usuario.roles(), "CLIENTE")) {
+            throw new AccesoDenegadoException("Los avisos de envíos están disponibles solo para clientes");
+        }
     }
 
     public boolean puedeCrear(UsuarioActual usuario) {
